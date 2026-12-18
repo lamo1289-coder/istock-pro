@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10243c">
+<title>iStock Pro</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#eff3f8;color:#162d46;
+ font-family:Arial,sans-serif
+}
+main{max-width:700px;margin:auto;padding:16px}
+header{
+ background:linear-gradient(135deg,#0b1c32,#175479);
+ color:white;padding:24px;border-radius:22px
+}
+h1{margin:0;font-size:34px}
+h1 span{color:#43efb5}
+h2{font-size:20px}
+header p{color:#cce6ff;font-size:14px}
+.grid{
+ display:grid;grid-template-columns:1fr 1fr;
+ gap:12px;margin:16px 0
+}
+.card{
+ background:white;border-radius:18px;
+ padding:18px;box-shadow:0 3px 9px #10243c0d;
+ overflow-wrap:anywhere
+}
+.card strong{
+ display:block;font-size:26px;margin-top:10px
+}
+small{color:#64748b}
+button{
+ border:0;border-radius:14px;padding:17px 10px;
+ font-size:15px;font-weight:bold;
+ background:#dce9fc;color:#184b89;
+ min-height:55px;cursor:pointer
+}
+button:active{transform:scale(.97)}
+.blue{background:#1962dc;color:white}
+.green{background:#00865e;color:white}
+.dark{background:#15314e;color:white}
+.red{background:#fce4e6;color:#bd2341}
+.status{
+ margin:14px 0;padding:15px;
+ background:#ffebcc;border-radius:13px;
+ font-size:14px;line-height:1.5
+}
+.ok{background:#d5f6e6;color:#006746}
+#message{
+ border-left:5px solid #1962dc;
+ margin:12px 0;line-height:1.5
+}
+.full{width:100%;margin:7px 0}
+footer{text-align:center;padding:18px;color:#64748b;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>iStock <span>PRO</span></h1>
+<p>Smart phone inventory management</p>
+<p id="date"></p>
+</header>
+
+<div class="status" id="status">
+JavaScript has not started. Buttons will not work until the application is running.
+</div>
+
+<div class="grid">
+<div class="card">
+<small>📱 In stock</small>
+<strong id="stock">0</strong>
+</div>
+<div class="card">
+<small>📦 Expected</small>
+<strong id="expected">0</strong>
+</div>
+<div class="card">
+<small>💷 Stock value</small>
+<strong id="value">£0</strong>
+</div>
+<div class="card">
+<small>📈 Demo profit</small>
+<strong id="profit">£0</strong>
+</div>
+</div>
+
+<h2>Quick actions</h2>
+
+<div class="grid">
+<button class="blue" id="purchase">＋ Test purchase</button>
+<button class="green" id="receive">📦 Receive phone</button>
+<button class="dark" id="sell">💰 Sell phone</button>
+<button class="dark" id="scan">📷 Scanner test</button>
+<button id="suppliers">👤 Suppliers</button>
+<button id="customers">👥 Customers</button>
+<button id="reports">📊 Reports</button>
+<button id="backup">💾 Storage test</button>
+</div>
+
+<h2>Activity</h2>
+<div class="card" id="message" role="status">
+Welcome to iStock Pro. Press Test purchase to begin.
+</div>
+
+<div class="card">
+<h2>Application diagnostics</h2>
+<p id="javascript">JavaScript: Waiting</p>
+<p id="storage">Storage: Waiting</p>
+<p id="secure">HTTPS: Waiting</p>
+<p id="camera">Camera API: Waiting</p>
+<button class="green full" id="test">✓ Test application</button>
+<button class="red full" id="reset">Reset demo records</button>
+</div>
+
+<footer>
+iStock Pro · Version 3.0<br><br>
+Foundation test · Demonstration records only
+</footer>
+</main>
+
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const key="istock-pro-foundation-demo-v3";
+let data={stock:0,expected:0,profit:0};
+let storageOK=false;
+
+function message(text){
+ el("message").textContent=text;
+}
+
+function checkStorage(){
+ try{
+  localStorage.setItem(key+"-test","ok");
+  const ok=localStorage.getItem(key+"-test")==="ok";
+  localStorage.removeItem(key+"-test");
+  return ok;
+ }catch(e){
+  return false;
+ }
+}
+
+function valid(d){
+ return d&&["stock","expected","profit"].every(
+  k=>Number.isSafeInteger(d[k])&&d[k]>=0
+ );
+}
+
+storageOK=checkStorage();
+
+try{
+ const saved=localStorage.getItem(key);
+ if(saved){
+  const loaded=JSON.parse(saved);
+  if(valid(loaded))data=loaded;
+ }
+}catch(e){
+ storageOK=false;
+}
+
+function render(){
+ el("stock").textContent=data.stock;
+ el("expected").textContent=data.expected;
+ el("value").textContent="£"+(data.stock*200);
+ el("profit").textContent="£"+data.profit;
+ el("date").textContent=new Date().toLocaleDateString(
+  "en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"}
+ );
+ el("status").className=storageOK?"status ok":"status";
+ el("status").textContent=storageOK
+  ?"✓ Application running — local storage available"
+  :"Application running — storage unavailable. Demo only.";
+ el("javascript").textContent="JavaScript: ✓ Running";
+ el("storage").textContent="Storage: "+(storageOK?"✓ Available":"Unavailable");
+ el("secure").textContent="HTTPS: "+
+  (location.protocol==="https:"?"✓ Yes":"No");
+ el("camera").textContent="Camera API: "+
+  (navigator.mediaDevices?.getUserMedia?"Available":"Unavailable");
+}
+
+function save(text){
+ try{
+  localStorage.setItem(key,JSON.stringify(data));
+  storageOK=true;
+ }catch(e){
+  storageOK=false;
+  text+=" Changes are not saved permanently.";
+ }
+ render();
+ message(text);
+}
+
+el("purchase").onclick=()=>{
+ data.expected++;
+ save("✓ Demo phone purchased for £200. Expected deliveries increased by one.");
+};
+
+el("receive").onclick=()=>{
+ if(!data.expected){
+  message("Purchase a demo phone first.");
+  return;
+ }
+ data.expected--;
+ data.stock++;
+ save("✓ Phone received successfully. Stock increased by one.");
+};
+
+el("sell").onclick=()=>{
+ if(!data.stock){
+  message("Receive a demo phone before selling.");
+  return;
+ }
+ data.stock--;
+ data.profit+=50;
+ save("✓ Demo phone sold for £250. Profit increased by £50.");
+};
+
+el("scan").onclick=()=>{
+ message("Scanner button working. Barcode detection API: "+
+ ("BarcodeDetector" in window?"available":"not detected")+
+ ". Live scanning is not included in this foundation test.");
+};
+
+el("suppliers").onclick=()=>{
+ message("✓ Suppliers button working. Full supplier register will be added later.");
+};
+
+el("customers").onclick=()=>{
+ message("✓ Customers button working. Full customer register will be added later.");
+};
+
+el("reports").onclick=()=>{
+ message("Demo report: "+data.stock+" in stock, "+
+ data.expected+" expected. Demo profit £"+data.profit+".");
+};
+
+el("backup").onclick=()=>{
+ storageOK=checkStorage();
+ render();
+ message(storageOK
+  ?"✓ Local storage test passed. This is not a cloud backup."
+  :"Storage unavailable.");
+};
+
+el("test").onclick=()=>{
+ storageOK=checkStorage();
+ render();
+ const result="Buttons: WORKING\nJavaScript: WORKING\nStorage: "+
+ (storageOK?"AVAILABLE":"UNAVAILABLE");
+ message(result);
+ alert(result);
+};
+
+el("reset").onclick=()=>{
+ if(confirm("Clear all demonstration records?")){
+  data={stock:0,expected:0,profit:0};
+  save("✓ Demo records cleared.");
+ }
+};
+
+render();
+</script>
+</body>
+</html>
