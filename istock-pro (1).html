@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12304a">
+<title>iStock Pro · Stock manager</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf2f5;color:#142f44;font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:12px}
+header,section,article,fieldset,.stat{padding:14px;border-radius:12px}
+header{background:#12304a;color:white}header strong{color:#72e6be}
+h1,h2,h3,p{margin:0 0 8px}h1{font-size:1.65rem}h2{font-size:1.3rem}h3{font-size:1.05rem}
+section{background:white;margin:12px 0}
+article,fieldset{background:#f4f7fa;margin:10px 0;border:1px solid #cad6df;min-width:0;overflow-wrap:anywhere}
+.grid,.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stats{margin-top:12px}.stat{background:white}.stat strong{display:block;font-size:1.25rem}
+nav{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+button,input{font:inherit;border-radius:8px;padding:9px}
+input{display:block;width:100%;min-width:0;background:white;color:#142f44;border:1px solid #8096a4}
+label{display:block;margin:8px 0}
+button{border:0;background:#145da0;color:white;cursor:pointer;min-height:44px;margin:3px 3px 3px 0}
+nav button,.secondary{background:#dce8ef;color:#15364e}
+nav button[aria-pressed=true]{background:#12304a;color:white}
+button:focus-visible,input:focus-visible{outline:3px solid #d78814;outline-offset:2px}
+#notice:not(:empty){background:#fff1c7;padding:10px;margin-top:10px;border-radius:8px}
+small{color:#435969}.line{border-top:1px solid #cbd7df;padding:10px 0}
+[hidden]{display:none!important}
+@media(min-width:660px){.stats{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body><main>
+<header><h1>iStock <strong>Pro</strong> · Stock manager</h1>Purchases, deliveries and sales · GBP</header>
+<div class="stats" aria-label="Dashboard">
+<div class="stat">Expected<strong id="expected">0</strong></div>
+<div class="stat">In stock<strong id="stock">0</strong></div>
+<div class="stat">Stock at cost<strong id="value">£0.00</strong></div>
+<div class="stat">Gross profit<strong id="profit">£0.00</strong></div>
+</div>
+<nav aria-label="App sections">
+<button data-page="buy">New purchase</button><button data-page="receive">Receive orders</button>
+<button data-page="sell">Stock &amp; sales</button><button data-page="reports">Reports &amp; backup</button>
+</nav>
+<p id="notice" role="status"></p>
+<section id="buy"><h2>New purchase</h2>
+<form id="purchase">
+<label>Supplier<input id="supplier" required maxlength="80"></label>
+<label>Order reference<input id="ref" required maxlength="80"></label>
+<div id="rows"></div><button type="button" id="add" class="secondary">＋ Add another model</button>
+<p><strong>Order total: <output id="total">£0.00</output></strong></p>
+<button>Save purchase order</button>
+</form></section>
+<section id="receive" hidden><h2>Orders &amp; receiving</h2>
+<label>Find order<input id="ordersearch" type="search" placeholder="Supplier, reference or model"></label>
+<div id="orders"></div></section>
+<section id="sell" hidden><h2>Stock &amp; sales</h2>
+<label>Find stock<input id="stocksearch" type="search" placeholder="Model, reference or supplier"></label>
+<div id="sales"></div></section>
+<section id="reports" hidden><h2>Reports &amp; backup</h2>
+<div id="summary"></div>
+<small>Gross profit is sales revenue minus purchase cost of phones sold. It excludes fees, tax and other expenses.</small>
+<h3 style="margin-top:16px">Keep a copy</h3>
+<p>Records are saved in this browser. Clearing its data can erase them. Store backups somewhere private.</p>
+<button id="backup">Download backup</button>
+<button id="csv" class="secondary">Export stock report (CSV)</button>
+<label>Restore a backup (replaces current records)
+<input id="restore" type="file" accept=".json,application/json"></label>
+<details><summary>Start with empty records</summary>
+<p>Download a backup first. This clears every order and sale in this app’s storage, including any shared demo records.</p>
+<button id="clear" class="secondary">Clear all records…</button></details>
+</section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),key="istock-pro-multi-model-v31";
+const gb=new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"});
+const money=p=>gb.format(p/100),note=t=>{$("notice").textContent=t;};
+const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
+const int=(v,cap)=>Number.isSafeInteger(v)&&v>=0&&v<=cap;
+const str=(v,max)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
+const clone=v=>JSON.parse(JSON.stringify(v));
+function valid(a){
+ if(!Array.isArray(a)||a.length>1000)return false;
+ let bound=0;
+ return a.every(o=>o&&str(o.supplier,80)&&str(o.ref,80)&&Array.isArray(o.lines)&&o.lines.length>0&&o.lines.length<=100&&o.lines.every(l=>{
+ if(!l||!str(l.model,100)||!int(l.qty,9999)||!l.qty||!int(l.cost,10000000)||!int(l.received,l.qty)||!int(l.sold,l.received)||!int(l.revenue,l.sold*10000000))return false;
+ bound+=l.qty*l.cost+l.revenue;return Number.isSafeInteger(bound);
+ }));
+}
+let data=[],snapshot=null,locked=false;
+try{snapshot=localStorage.getItem(key);if(snapshot!==null){const x=JSON.parse(snapshot);if(!valid(x))throw Error();data=x;}}
+catch{locked=true;note("Cannot read local records. Editing is disabled to protect your data. Open the app in a browser with local storage enabled.");}
+function save(next){
+ if(locked){note("Editing is disabled in this session. Reopen the file in a browser that can read its storage.");return false;}
+ if(!valid(next)){note("These records exceed the supported limits. Nothing was saved.");return false;}
+ try{
+ if(localStorage.getItem(key)!==snapshot){note("Another tab changed these records. Reload before editing.");return false;}
+ const raw=JSON.stringify(next);localStorage.setItem(key,raw);snapshot=raw;data=next;
+ }catch{note("Could not save. Browser storage may be unavailable or full. No change was applied.");return false;}
+ render();return true;
+}
+function page(id){
+ for(const b of document.querySelectorAll("nav button")){
+ const on=b.dataset.page===id;$(b.dataset.page).hidden=!on;b.setAttribute("aria-pressed",String(on));
+ }
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>page(b.dataset.page));
+function field(name,type="text",hint=""){
+ const label=node("label",name),i=node("input");i.type=type;i.placeholder=hint;i.required=true;label.append(i);return [label,i];
+}
+function price(s){
+ s=s.trim();if(!/^\d+(?:\.\d{1,2})?$/.test(s))return NaN;
+ const [a,b=""]=s.split("."),n=Number(a)*100+Number(b.padEnd(2,"0"));return int(n,10000000)?n:NaN;
+}
+function update(){
+ let sum=0;
+ for(const row of $("rows").children){const [,q,c]=row.querySelectorAll("input");if(c.value)sum+=Number(q.value)*price(c.value);}
+ $("total").textContent=Number.isFinite(sum)?money(sum):"Check the unit cost";
+}
+function addRow(focus=false){
+ if($("rows").children.length>=100){note("Maximum 100 model lines per order.");return;}
+ const row=node("fieldset"),[ml,m]=field("Model / storage / colour","text","e.g. Pixel 8 · 128 GB · Black"),
+ [ql,q]=field("Quantity","number"),[cl,c]=field("Unit cost (£)","text","200.00");
+ m.maxLength=100;q.min=1;q.max=9999;q.step=1;q.value=1;c.inputMode="decimal";c.maxLength=12;
+ const pair=node("div",undefined,"grid");pair.append(ql,cl);
+ const rem=node("button","Remove model","secondary");rem.type="button";
+ rem.onclick=()=>{if($("rows").children.length===1){note("Keep at least one model.");return;}row.remove();update();};
+ row.append(node("legend","Phone model"),ml,pair,rem);row.oninput=update;$("rows").append(row);if(focus)m.focus();
+}
+$("add").onclick=()=>addRow(true);
+$("purchase").onsubmit=e=>{
+ e.preventDefault();const supplier=$("supplier").value.trim(),ref=$("ref").value.trim();
+ if(!supplier||!ref){note("Enter a supplier and an order reference.");return;}
+ if(data.some(o=>o.supplier.toLowerCase()===supplier.toLowerCase()&&o.ref.toLowerCase()===ref.toLowerCase())){note("That supplier already has an order with this reference.");return;}
+ const lines=[];
+ for(const row of $("rows").children){
+ const [m,q,c]=row.querySelectorAll("input"),model=m.value.trim(),qty=Number(q.value),cost=price(c.value);
+ if(!model||!qty||!int(qty,9999)||!Number.isFinite(cost)){note("Check the model, whole quantity and unit cost. Prices allow two decimal places, up to £100,000.");return;}
+ lines.push({model,qty,cost,received:0,sold:0,revenue:0});
+ }
+ if(save([...data,{supplier,ref,lines}])){$("purchase").reset();$("rows").replaceChildren();addRow();update();$("ordersearch").value="";render();page("receive");note("Saved "+ref+". Receive phones only when they arrive.");}
+};
+function render(){
+ const orders=$("orders"),sales=$("sales");orders.replaceChildren();sales.replaceChildren();
+ const oq=$("ordersearch").value.trim().toLowerCase(),sq=$("stocksearch").value.trim().toLowerCase();
+ let expected=0,held=0,value=0,revenue=0,cogs=0,sold=0;
+ for(let i=data.length-1;i>=0;i--){
+ const o=data[i],card=node("article");card.append(node("h3",o.ref+" · "+o.supplier),
+ node("p","Order total: "+money(o.lines.reduce((a,l)=>a+l.qty*l.cost,0))));
+ let show=false;
+ o.lines.forEach((l,j)=>{
+ const remaining=l.qty-l.received,stock=l.received-l.sold;
+ expected+=remaining;held+=stock;value+=stock*l.cost;revenue+=l.revenue;cogs+=l.sold*l.cost;sold+=l.sold;
+ const text=[o.ref,o.supplier,l.model].join(" ").toLowerCase();
+ if(text.includes(oq)){
+ show=true;const line=node("div",undefined,"line");
+ line.append(node("strong",l.model),node("p",l.qty+" ordered · "+l.received+" received · "+remaining+" expected"));
+ if(remaining){
+ const [label,q]=field("Quantity arriving now","number");q.min=1;q.max=remaining;q.step=1;q.value=1;
+ const b=node("button","Receive delivery");b.onclick=()=>{
+ const n=Number(q.value);if(!int(n,remaining)||!n){note("Enter a whole quantity from 1 to "+remaining+".");q.focus();return;}
+ const next=clone(data);next[i].lines[j].received+=n;if(save(next))note("Received "+n+" × "+l.model+" on "+o.ref+".");
+ };line.append(label,b);
+ }card.append(line);
+ }
+ if(stock&&text.includes(sq)){
+ const a=node("article");a.append(node("h3",l.model),node("p",o.ref+" · "+o.supplier+" · "+stock+" in stock · cost "+money(l.cost)+" each"));
+ const [label,p]=field("Sale price for one phone (£)","text","250.00");p.inputMode="decimal";p.maxLength=12;
+ const b=node("button","Sell one phone");b.onclick=()=>{
+ const n=price(p.value);if(!Number.isFinite(n)){note("Enter a sale price from £0 to £100,000, with up to two decimal places.");p.focus();return;}
+ if(n<l.cost&&!confirm("Sell below cost for "+money(n)+"?"))return;
+ const next=clone(data),item=next[i].lines[j];item.sold++;item.revenue+=n;
+ if(save(next))note("Sale saved: "+l.model+" at "+money(n)+". Gross profit on sale: "+money(n-l.cost)+".");
+ };a.append(label,b);sales.append(a);
+ }
+ });
+ if(show)orders.append(card);
+ }
+ if(!orders.children.length)orders.textContent=data.length?"No matching orders.":"No purchases yet.";
+ if(!sales.children.length)sales.textContent=held?"No matching stock.":"No phones available to sell.";
+ $("expected").textContent=expected;$("stock").textContent=held;$("value").textContent=money(value);$("profit").textContent=money(revenue-cogs);
+ const summary=$("summary");summary.replaceChildren();
+ for(const [label,v] of [["Purchase orders",data.length],["Phones sold",sold],["Sales revenue",money(revenue)],["Purchase cost of phones sold",money(cogs)],["Gross profit",money(revenue-cogs)]]){
+ const p=node("p",label+": ");p.append(node("strong",String(v)));summary.append(p);
+ }
+}
+$("ordersearch").oninput=render;$("stocksearch").oninput=render;
+function download(name,text,type){
+ const url=URL.createObjectURL(new Blob([text],{type}));const a=node("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+const stamp=()=>new Date().toISOString().replace(/[:.]/g,"-");
+$("backup").onclick=()=>{
+ if(locked){note("Cannot export unreadable records.");return;}
+ download("istock-backup-"+stamp()+".json",JSON.stringify({app:"istock-pro",version:1,orders:data},null,2),"application/json");
+};
+$("csv").onclick=()=>{
+ if(locked){note("Cannot export unreadable records.");return;}
+ const rows=[["Supplier","Order","Model","Ordered","Received","Expected","Sold","In stock","Unit cost GBP","Sales revenue GBP","Gross profit GBP"]];
+ for(const o of data)for(const l of o.lines)rows.push([o.supplier,o.ref,l.model,l.qty,l.received,l.qty-l.received,l.sold,l.received-l.sold,(l.cost/100).toFixed(2),(l.revenue/100).toFixed(2),((l.revenue-l.sold*l.cost)/100).toFixed(2)]);
+ const quote=(x,col)=>{let s=String(x);if(col<3&&/^\s*[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+ download("istock-report-"+stamp()+".csv","\uFEFF"+rows.map(r=>r.map(quote).join(",")).join("\r\n"),"text/csv;charset=utf-8");
+};
+$("restore").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+ if(f.size>25000000)throw Error();
+ const x=JSON.parse(await f.text());if(!x||x.app!=="istock-pro"||x.version!==1||!valid(x.orders))throw Error();
+ if(confirm("Replace "+data.length+" current orders with "+x.orders.length+" orders from this backup?")&&save(x.orders))note("Backup restored.");
+ }catch{note("This is not a supported iStock backup. No records were changed.");}
+ finally{e.target.value="";}
+};
+$("clear").onclick=()=>{
+ if(prompt("This removes all saved orders and sales in this storage. Type CLEAR to continue:")==="CLEAR"&&save([]))note("Records cleared. Ready for your first real order.");
+};
+addRow();page("buy");render();
+</script>
+</body>
+</html>
