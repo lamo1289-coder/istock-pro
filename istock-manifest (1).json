@@ -1,0 +1,27 @@
+{
+  "id": "./istock-pro-app",
+  "name": "iStock Pro · Stock manager",
+  "short_name": "iStock Pro",
+  "description": "Track phone purchases, deliveries, stock and sales.",
+  "lang": "en-GB",
+  "start_url": "./istock-pro%20%281%29.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#edf2f5",
+  "theme_color": "#12304a",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "./istock-icon.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./istock-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

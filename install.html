@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12304a">
+  <link rel="manifest" href="./istock-manifest.json">
+  <link rel="icon" href="./istock-icon.svg" type="image/svg+xml">
+  <title>Install iStock Pro</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #edf2f5; color: #12304a; font: 17px/1.5 system-ui, sans-serif; }
+    main { max-width: 30rem; margin: 8vh auto; padding: 1.5rem; }
+    article { background: white; padding: 1.5rem; border-radius: 1rem; }
+    img { width: 4rem; height: 4rem; }
+    h1 { margin: .5rem 0; }
+    button, a { display: block; padding: .8rem 1rem; border-radius: .6rem; font: inherit; }
+    button { width: 100%; background: #12304a; color: white; border: 0; font-weight: 700; }
+    button:disabled { opacity: .7; }
+    a { color: #145da0; text-align: center; }
+    #status { min-height: 3em; }
+  </style>
+  <script>
+    let installOffer = null;
+    function statusText(text) {
+      document.getElementById("status").textContent = text;
+    }
+    window.addEventListener("beforeinstallprompt", event => {
+      event.preventDefault();
+      installOffer = event;
+      const ready = () => statusText("Ready. Tap Install iStock Pro to continue.");
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", ready, {once: true});
+      } else {
+        ready();
+      }
+    });
+    window.addEventListener("appinstalled", () => {
+      installOffer = null;
+      document.getElementById("install").disabled = true;
+      statusText("Installed. Open iStock Pro from your phone’s Home screen or app list.");
+    });
+  </script>
+</head>
+<body>
+  <main>
+    <article>
+      <img src="./istock-icon.svg" alt="">
+      <h1>iStock Pro</h1>
+      <p>Add your stock manager to your phone. The icon opens purchases, deliveries and sales directly.</p>
+      <button type="button" id="install">Install iStock Pro</button>
+      <p id="status" role="status">Tap the button to check whether Chrome is ready to install.</p>
+      <a href="./istock-pro%20%281%29.html">Open stock manager without installing</a>
+    </article>
+  </main>
+  <script>
+    document.getElementById("install").addEventListener("click", async () => {
+      if (!installOffer) {
+        statusText("Chrome hasn’t offered installation on this page. Leave it open for 30 seconds. If the status doesn’t change, you can still open the stock manager below.");
+        return;
+      }
+      const offer = installOffer;
+      installOffer = null;
+      try {
+        await offer.prompt();
+        const result = await offer.userChoice;
+        if (result.outcome === "dismissed") {
+          statusText("Installation cancelled. Your stock records haven’t changed.");
+        } else if (!document.getElementById("install").disabled) {
+          statusText("Installation accepted. Look for iStock Pro in your phone’s app list.");
+        }
+      } catch {
+        statusText("Chrome couldn’t open the install prompt. Reload this page and try again.");
+      }
+    });
+  </script>
+</body>
+</html>
